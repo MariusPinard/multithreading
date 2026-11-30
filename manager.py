@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 from multiprocessing.managers import BaseManager
 from queue import Queue
 
@@ -21,6 +22,10 @@ class QueueManager(BaseManager):
     pass
 
 
+QueueManager.register("get_task_queue", callable=get_task_queue)
+QueueManager.register("get_result_queue", callable=get_result_queue)
+
+
 class QueueClient:
     def __init__(
         self,
@@ -28,17 +33,19 @@ class QueueClient:
         port: int = PORT,
         authkey: bytes = AUTHKEY,
     ) -> None:
-        QueueManager.register("get_task_queue")
-        QueueManager.register("get_result_queue")
         self.manager = QueueManager(address=(host, port), authkey=authkey)
         self.manager.connect()
-        self.task_queue = self.manager.get_task_queue()
-        self.result_queue = self.manager.get_result_queue()
+        self.task_queue = self.get_task_queue()
+        self.result_queue = self.get_result_queue()
+
+    def get_task_queue(self):
+        return self.manager.get_task_queue()
+
+    def get_result_queue(self):
+        return self.manager.get_result_queue()
 
 
 if __name__ == "__main__":
-    QueueManager.register("get_task_queue", callable=get_task_queue)
-    QueueManager.register("get_result_queue", callable=get_result_queue)
     manager = QueueManager(address=(HOST, PORT), authkey=AUTHKEY)
     server = manager.get_server()
     print(f"QueueManager démarré sur {HOST}:{PORT}...")

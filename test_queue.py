@@ -52,12 +52,10 @@ class TestDistributedQueue(unittest.TestCase):
             p.join(timeout=10)
             self.assertFalse(p.is_alive())
 
-        self.assertEqual(len(boss.results), nb_tasks)
-        for res in boss.results:
+        self.assertEqual(len(boss.tasks), nb_tasks)
+        for res in boss.tasks:
             self.assertGreater(res.time, 0.0)
-            for res in boss.results:
-                self.assertGreater(res.time, 0.0)
-                np.testing.assert_allclose(res.a @ res.x, res.b)
+            np.testing.assert_allclose(res.a @ res.x, res.b)
 
 
 if __name__ == "__main__":
