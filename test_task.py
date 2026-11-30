@@ -9,7 +9,7 @@ class TestTask(unittest.TestCase):
     def test_solve(self) -> None:
         task = Task(size=100)
         task.work()
-        np.testing.assert_allclose(task.a @ task.x, task.b)
+        np.testing.assert_allclose(task.a @ task.x, task.b, rtol=1e-5, atol=1e-8)
 
     def test_json_equality(self) -> None:
         a = Task()

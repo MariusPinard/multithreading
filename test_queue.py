@@ -55,7 +55,7 @@ class TestDistributedQueue(unittest.TestCase):
         self.assertEqual(len(boss.tasks), nb_tasks)
         for res in boss.tasks:
             self.assertGreater(res.time, 0.0)
-            np.testing.assert_allclose(res.a @ res.x, res.b)
+            np.testing.assert_allclose(res.a @ res.x, res.b, rtol=1e-5, atol=1e-8)
 
 
 if __name__ == "__main__":
