@@ -1,63 +1,93 @@
-#include <chrono>
-#include <iostream>
-#include <string>
-#include <vector>
-
-#include <Eigen/Dense>
+#include "task.hpp"
 #include <cpr/cpr.h>
-#include <nlohmann/json.hpp>
+#include <iostream>
+#include <iterator>
+#include <omp.h>
+#include <thread>
+#include <unistd.h>
 
-int main() {
-  const std::string url = "http://localhost:8000";
+using Clock = std::chrono::steady_clock;
+double seconds(Clock::time_point start) {
+  return std::chrono::duration<double>(Clock::now() - start).count();
+}
 
-  while (true) {
-    cpr::Response get_res = cpr::Get(cpr::Url{url});
-    if (get_res.status_code != 200) {
-      std::cerr << "[C++] Erreur HTTP GET : " << get_res.status_code << "\n";
-      break;
-    }
-
-    nlohmann::json j = nlohmann::json::parse(get_res.text);
-    if (j.is_null()) {
-      std::cout << "[C++] Plus aucune tâche disponible, arrêt du worker.\n";
-      break;
-    }
-
-    int identifier = j.at("identifier").get<int>();
-    int size = j.at("size").get<int>();
-    std::cout << "[C++] Traitement de la tâche " << identifier << " (taille "
-              << size << ")...\n";
-
-    Eigen::MatrixXd a(size, size);
-    Eigen::VectorXd b(size);
-    for (int i = 0; i < size; ++i) {
-      b(i) = j["b"][i].get<double>();
-      for (int k = 0; k < size; ++k) {
-        a(i, k) = j["a"][i][k].get<double>();
-      }
-    }
-
-    auto start = std::chrono::steady_clock::now();
-    Eigen::VectorXd x = a.lu().solve(b);
-    auto end = std::chrono::steady_clock::now();
-    double elapsed = std::chrono::duration<double>(end - start).count();
-
-    std::vector<double> x_vec(x.data(), x.data() + x.size());
-    j["x"] = x_vec;
-    j["time"] = elapsed;
-
-    cpr::Response post_res =
-        cpr::Post(cpr::Url{url}, cpr::Body{j.dump()},
-                  cpr::Header{{"Content-Type", "application/json"}});
-
-    if (post_res.status_code != 200) {
-      std::cerr << "[C++] Erreur HTTP POST : " << post_res.status_code << "\n";
-      break;
-    }
-
-    std::cout << "[C++] Tâche " << identifier << " terminée en " << elapsed
-              << "s.\n";
+// Mode hors HTTP pour comparer exactement les mêmes matrices qu'en Python.
+int batch() {
+  std::string text((std::istreambuf_iterator<char>(std::cin)), {});
+  auto start = Clock::now();
+  auto parse_start = Clock::now();
+  auto input = nlohmann::json::parse(text);
+  std::vector<Task> tasks;
+  for (const auto &data : input)
+    tasks.emplace_back(data);
+  double parse = seconds(parse_start);
+  double solve = 0;
+  for (auto &task : tasks) {
+    task.work();
+    solve += task.time;
   }
-
+  auto serialize_start = Clock::now();
+  nlohmann::json results = nlohmann::json::array();
+  for (const auto &task : tasks)
+    results.push_back(task.to_json());
+  auto serialized = results.dump();
+  double serialize = seconds(serialize_start);
+  nlohmann::json output = {
+      {"parse_s", parse},
+      {"solve_s", solve},
+      {"serialize_s", serialize},
+      {"total_s", seconds(start)},
+      {"eigen_threads", Eigen::nbThreads()},
+      {"openmp", _OPENMP},
+      {"eigen_version", std::to_string(EIGEN_WORLD_VERSION) + "." +
+                            std::to_string(EIGEN_MAJOR_VERSION) + "." +
+                            std::to_string(EIGEN_MINOR_VERSION)}};
+  auto metadata = output.dump();
+  metadata.pop_back();
+  std::cout << metadata << ",\"results\":" << serialized << "}\n";
   return 0;
+}
+
+int main(int argc, char **argv) {
+  std::ios::sync_with_stdio(false);
+  std::cin.tie(nullptr);
+  try {
+    bool local = argc > 1 && std::string(argv[1]) == "--batch";
+    int threads = argc > 2 ? std::stoi(argv[2]) : 1;
+    if (threads <= 0)
+      throw std::invalid_argument("threads must be positive");
+    Eigen::setNbThreads(threads);
+    omp_set_num_threads(threads);
+    if (local)
+      return batch();
+    const std::string url = argc > 1 ? argv[1] : "http://localhost:8000";
+    auto deadline = Clock::now() + std::chrono::seconds(300);
+    while (true) {
+      auto response = cpr::Get(cpr::Url{url}, cpr::Timeout{5000});
+      if (response.status_code == 204) {
+        if (Clock::now() > deadline)
+          throw std::runtime_error("no task received for 300 seconds");
+        continue;
+      }
+      if (response.status_code != 200)
+        throw std::runtime_error("HTTP GET failed: " +
+                                 std::to_string(response.status_code));
+      auto data = nlohmann::json::parse(response.text);
+      if (data.is_null())
+        return 0; // Marqueur consommé, jamais réinséré.
+      Task task(data);
+      task.work();
+      task.worker = "cpp-" + std::to_string(getpid());
+      auto result = cpr::Post(cpr::Url{url}, cpr::Body{task.to_json().dump()},
+                              cpr::Header{{"Content-Type", "application/json"}},
+                              cpr::Timeout{30000});
+      if (result.status_code != 200)
+        throw std::runtime_error("HTTP POST failed: " +
+                                 std::to_string(result.status_code));
+      deadline = Clock::now() + std::chrono::seconds(300);
+    }
+  } catch (const std::exception &error) {
+    std::cerr << error.what() << '\n';
+    return 1;
+  }
 }

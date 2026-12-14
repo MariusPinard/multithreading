@@ -1,15 +1,12 @@
 [project]
 name = "tp-multithreading"
 version = "0.1.0"
-description = "Add your description here"
+description = "TP KUSR9AC3 : calcul distribué Python et C++"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
     "numpy>=2.2.6",
 ]
-
-[project.scripts]
-tp-multithreading = "tp_multithreading:main"
 
 [build-system]
 requires = ["uv_build>=0.13.6,<0.14.0"]
