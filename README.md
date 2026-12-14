@@ -1,6 +1,6 @@
 # Calcul distribué Python / C++ — KUSR9AC3
 
-Ce projet rassemble les quatre TP de Guilhem Saurel à UPSSITECH. Il résout des systèmes linéaires `Ax = b` en répartissant des tâches indépendantes entre plusieurs workers Python ou C++. La question étudiée est la suivante : **dans quelles conditions la parallélisation et l'ajout d'un composant C++ réduisent-ils le temps de traitement complet ?**
+Ce projet rassemble les quatre TP de multithreading. Il résout des systèmes linéaires `Ax = b` en répartissant des tâches indépendantes entre plusieurs workers Python ou C++. La question étudiée est la suivante : **dans quelles conditions la parallélisation et l'ajout d'un composant C++ réduisent-ils le temps de traitement complet ?**
 
 | TP | Objectif mis en pratique |
 |---|---|
